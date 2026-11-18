@@ -1,6 +1,6 @@
 ---
 issue: 2
-status: rascunho   # rascunho | aprovada
+status: aprovada   # rascunho | aprovada
 ---
 
 # US02 — Cadastro e Gestão de Pacientes com Comorbidades
@@ -36,7 +36,7 @@ Esta história também fecha o **ID9** do checklist: guarda de autenticação gl
 - [ ] **CA17 — Dado** os testes negativos de acesso, **quando** rodam, **então** cobrem: sem token = 401; token de papel errado = 403; paciente de outro fisioterapeuta = 404 (CA8); todos passando na suíte.
 - [ ] **CA18 — Dado** os casos tristes de autenticação, **quando** rodam, **então** cobrem: mesma mensagem genérica para e-mail inexistente e senha errada (já implementado em US01); token expirado = 401; token ausente = 401; token adulterado (assinatura inválida) = 401.
 - [ ] **CA19 — Dado** que o frontend consome a API, **quando** qualquer requisição autenticada responde 401, **então** o tratamento acontece em um único lugar — o interceptor HTTP (`jwtInterceptor`): limpa o token da sessão e redireciona para `/login` (exceto na própria chamada de login), sem tratamento ad-hoc nas telas; o token é sempre lido do envelope (`response.data`) nos services, como já ocorre em `auth.service.ts`.
-- [ ] **CA20 — Dado** que submeto login com um e-mail que não existe no sistema, **quando** o serviço processa a requisição, **então** a verificação de senha (bcrypt) é executada mesmo assim, contra um hash dummy pré-computado, de modo que o tempo de resposta não revela a existência da conta; a mensagem permanece "Credenciais inválidas". Hoje o `login()` faz curto-circuito em `!user` e não chama o `bcrypt.compare` nesse caso — esta história corrige isso.
+- [ ] **CA20 — Dado** que submeto login com um e-mail que não existe no sistema, **quando** o serviço processa a requisição, **então** a verificação de senha (bcrypt) é executada mesmo assim, utilizando um hash dummy pré-computado, reduzindo diferenças observáveis no tempo de resposta entre e-mails existentes e inexistentes; a mensagem de erro permanece genérica: "Credenciais inválidas".
 
 ## Fora de escopo
 
