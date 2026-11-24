@@ -28,7 +28,7 @@
   - Arquivos previstos: `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/*`, `apps/api/test/patient-model.e2e-spec.ts`
   - Antes de propor o commit, mostrar ao usuário o SQL gerado pela migration (`migration.sql`) para revisão.
 
-- [ ] **Tarefa 2 — Guard global `@Public()` + papel no servidor e no token**
+- [x] **Tarefa 2 — Guard global `@Public()` + papel no servidor e no token**
   - Cobre: CA12, CA13
   - Teste primeiro: spec de e2e/unitários — rota não-`@Public` sem token → 401; `/auth/register` e `/auth/login` acessíveis sem token; token emitido carrega `role`; body de cadastro com `role: 'ADMIN'` não eleva o papel (persistido como `CUSTOMER`). Falham antes (não há `@Public()`, guard global nem `role`).
   - Arquivos previstos: `apps/api/src/common/decorators/public.decorator.ts`, `apps/api/src/common/guards/jwt-auth.guard.ts`, `apps/api/src/modules/auth/strategies/jwt.strategy.ts`, `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/auth/auth.controller.ts`, `apps/api/src/app.module.ts`, specs correspondentes

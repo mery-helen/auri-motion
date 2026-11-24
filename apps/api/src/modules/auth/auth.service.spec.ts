@@ -90,15 +90,35 @@ describe('AuthService.register', () => {
       id: 'user-1',
       name: validPayload.name,
       email: validPayload.email,
+      role: 'CUSTOMER',
       createdAt,
     });
     expect(result).not.toHaveProperty('passwordHash');
 
     const { data } = prisma.user.create.mock.calls[0][0] as {
-      data: { passwordHash: string };
+      data: { passwordHash: string; role: string };
     };
     expect(data.passwordHash).not.toBe(validPayload.password);
+    expect(data.role).toBe('CUSTOMER');
     await expect(bcrypt.compare(validPayload.password, data.passwordHash)).resolves.toBe(true);
+  });
+
+  it('ignores any role sent by the client and persists CUSTOMER', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'user-1',
+        ...data,
+        createdAt,
+      }),
+    );
+
+    await service.register({ ...validPayload, role: 'ADMIN' } as any);
+
+    const { data } = prisma.user.create.mock.calls[0][0] as {
+      data: { role: string };
+    };
+    expect(data.role).toBe('CUSTOMER');
   });
 
   it('rejects a registration with an e-mail already in use', async () => {
@@ -167,6 +187,7 @@ describe('AuthService.login', () => {
       name: 'Ana Fisioterapeuta',
       email: validPayload.email,
       passwordHash,
+      role: 'CUSTOMER',
       createdAt,
     });
     jwtService.signAsync.mockResolvedValue('signed-token');
@@ -175,7 +196,7 @@ describe('AuthService.login', () => {
 
     expect(result).toEqual({ accessToken: 'signed-token', expiresIn: 3600 });
     expect(jwtService.signAsync).toHaveBeenCalledWith(
-      { sub: 'user-1' },
+      { sub: 'user-1', role: 'CUSTOMER' },
       { expiresIn: 3600 },
     );
     expect(prisma.user.findUnique).toHaveBeenCalledWith({

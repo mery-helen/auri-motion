@@ -16,10 +16,10 @@ describe('AppController (e2e)', () => {
     await app.init();
   });
 
-  it('/ (GET)', async () => {
-    const response = await request(app.getHttpServer()).get('/').expect(200);
+  it('/ (GET) returns 401 without token', async () => {
+    const response = await request(app.getHttpServer()).get('/').expect(401);
 
-    expect(response.body.data).toBe('Hello World!');
+    expect(response.body.erro).toBe('Unauthorized');
   });
 
   afterEach(async () => {

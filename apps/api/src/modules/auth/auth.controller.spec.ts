@@ -1,6 +1,6 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Controller, Get, INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
@@ -8,6 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter.js';
 import { TransformInterceptor } from '../../common/interceptors/transform.interceptor.js';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthModule } from './auth.module.js';
 
@@ -39,6 +40,14 @@ function createConfigServiceMock() {
   };
 }
 
+@Controller('protected')
+class ProtectedController {
+  @Get()
+  get() {
+    return { ok: true };
+  }
+}
+
 describe('AuthController (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaMock;
@@ -56,7 +65,9 @@ describe('AuthController (e2e)', () => {
 
     const moduleRef = await Test.createTestingModule({
       imports: [AuthModule],
+      controllers: [ProtectedController],
       providers: [
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         {
@@ -91,6 +102,7 @@ describe('AuthController (e2e)', () => {
       async ({ data }: { data: Record<string, unknown> }) => ({
         id: 'user-1',
         ...data,
+        role: 'CUSTOMER',
         createdAt,
       }),
     );
@@ -104,9 +116,29 @@ describe('AuthController (e2e)', () => {
       id: 'user-1',
       name: validPayload.name,
       email: validPayload.email,
+      role: 'CUSTOMER',
       createdAt: createdAt.toISOString(),
     });
     expect(response.body.data).not.toHaveProperty('passwordHash');
+  });
+
+  it('POST /auth/register rejects role sent by client and does not create user', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ ...validPayload, role: 'ADMIN' })
+      .expect(400);
+
+    expect(response.body.erro).toEqual(
+      expect.arrayContaining([expect.stringContaining('role')]),
+    );
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('GET /protected returns 401 without token for non-@Public route', async () => {
+    const response = await request(app.getHttpServer()).get('/protected').expect(401);
+
+    expect(response.body.erro).toBe('Unauthorized');
   });
 
   it('POST /auth/register returns a conflict for an e-mail already in use', async () => {
@@ -169,6 +201,7 @@ describe('AuthController (e2e)', () => {
       name: validPayload.name,
       email: validPayload.email,
       passwordHash,
+      role: 'CUSTOMER',
       createdAt,
     });
 
@@ -183,7 +216,7 @@ describe('AuthController (e2e)', () => {
     });
 
     const payload = await jwtService.verifyAsync(response.body.data.accessToken as string);
-    expect(payload).toMatchObject({ sub: 'user-1' });
+    expect(payload).toMatchObject({ sub: 'user-1', role: 'CUSTOMER' });
   });
 
   it('POST /auth/login issues a token whose lifetime is one hour', async () => {

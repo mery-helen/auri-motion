@@ -1,6 +1,6 @@
 import { ConflictException, UnauthorizedException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma, Role } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +12,7 @@ export type RegisteredUser = {
   id: string;
   name: string;
   email: string;
+  role: Role;
   createdAt: Date;
 };
 
@@ -42,6 +43,7 @@ export class AuthService {
           name: dto.name,
           email: dto.email,
           passwordHash,
+          role: 'CUSTOMER',
         },
       });
 
@@ -49,6 +51,7 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
+        role: user.role,
         createdAt: user.createdAt,
       };
     } catch (error) {
@@ -76,7 +79,7 @@ export class AuthService {
       this.configService.getOrThrow('JWT_EXPIRES_IN'),
     );
     const accessToken = await this.jwtService.signAsync(
-      { sub: user.id },
+      { sub: user.id, role: user.role },
       {
         expiresIn,
       },
