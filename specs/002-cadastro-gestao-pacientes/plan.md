@@ -22,7 +22,7 @@
 
 ## Tarefas
 
-- [ ] **Tarefa 1 — Schema: enum Role + model Patient + migração**
+- [x] **Tarefa 1 — Schema: enum Role + model Patient + migração**
   - Cobre: CA15 (parte do schema)
   - Teste primeiro: teste de schema/model (padrão `test/user-model.e2e-spec.ts`, contra `appdb_test`) falha antes da migração — tabela `Patient` não existe e `User.role` não existe; passa depois. Unicidade `[userId, cpf]` verificada no Postgres.
   - Arquivos previstos: `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/*`, `apps/api/test/patient-model.e2e-spec.ts`
