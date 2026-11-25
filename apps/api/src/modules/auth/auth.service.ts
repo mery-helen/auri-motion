@@ -17,6 +17,8 @@ export type RegisteredUser = {
 };
 
 const SALT_ROUNDS = 10;
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$K7eTzF6wE7yO7YfB9x3u9e0pR4cJ8jM1nQ2sV3wX4yZ5aB6cD7eF.';
 
 @Injectable()
 export class AuthService {
@@ -71,7 +73,10 @@ export class AuthService {
       where: { email: dto.email },
     });
 
-    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+    const passwordHash = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
+    const passwordMatches = await bcrypt.compare(dto.password, passwordHash);
+
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 

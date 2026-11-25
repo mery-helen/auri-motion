@@ -38,7 +38,7 @@
   - Teste primeiro: `GET /admin/ping` com token de CUSTOMER → 403; com token de ADMIN → 200; sem token → 401 (via guard global). Falha antes (RolesGuard e rota não existem).
   - Arquivos previstos: `apps/api/src/common/decorators/roles.decorator.ts`, `apps/api/src/common/guards/roles.guard.ts`, controller mínimo de admin, `app.module.ts` (provider `APP_GUARD` do RolesGuard), specs
 
-- [ ] **Tarefa 4 — Login executa bcrypt também para e-mail inexistente**
+- [x] **Tarefa 4 — Login executa bcrypt também para e-mail inexistente**
   - Cobre: CA20
   - Teste primeiro: unitário de `AuthService.login` com e-mail inexistente verifica que `bcrypt.compare` foi chamado (spy/mock) contra um hash dummy e que a exceção é `UnauthorizedException('Credenciais inválidas')`. Falha antes (curto-circuito em `!user`).
   - Arquivos previstos: `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/auth/auth.service.spec.ts`

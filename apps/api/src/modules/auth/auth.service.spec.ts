@@ -5,6 +5,14 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from '../../../generated/prisma/client.js';
+
+vi.mock('bcrypt', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('bcrypt')>();
+  return {
+    ...actual,
+    compare: vi.fn(actual.compare),
+  };
+});
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -232,6 +240,21 @@ describe('AuthService.login', () => {
       (unknownEmailError as UnauthorizedException).message,
     );
     expect(jwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('compares against a dummy hash when the e-mail does not exist', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    const compareSpy = vi.mocked(bcrypt.compare);
+    compareSpy.mockClear();
+
+    await expect(
+      service.login({ email: 'missing@example.com', password: 'Senha@123' }),
+    ).rejects.toThrow(new UnauthorizedException('Credenciais inválidas'));
+
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    const [passwordArg, hashArg] = compareSpy.mock.calls[0] as [string, string];
+    expect(passwordArg).toBe('Senha@123');
+    expect(hashArg).toMatch(/^\$2[aby]\$\d{2}\$/);
   });
 });
 
