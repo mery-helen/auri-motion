@@ -33,7 +33,7 @@
   - Teste primeiro: spec de e2e/unitários — rota não-`@Public` sem token → 401; `/auth/register` e `/auth/login` acessíveis sem token; token emitido carrega `role`; body de cadastro com `role: 'ADMIN'` não eleva o papel (persistido como `CUSTOMER`). Falham antes (não há `@Public()`, guard global nem `role`).
   - Arquivos previstos: `apps/api/src/common/decorators/public.decorator.ts`, `apps/api/src/common/guards/jwt-auth.guard.ts`, `apps/api/src/modules/auth/strategies/jwt.strategy.ts`, `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/auth/auth.controller.ts`, `apps/api/src/app.module.ts`, specs correspondentes
 
-- [ ] **Tarefa 3 — RolesGuard + @Roles + GET /admin/ping**
+- [x] **Tarefa 3 — RolesGuard + @Roles + GET /admin/ping**
   - Cobre: CA14
   - Teste primeiro: `GET /admin/ping` com token de CUSTOMER → 403; com token de ADMIN → 200; sem token → 401 (via guard global). Falha antes (RolesGuard e rota não existem).
   - Arquivos previstos: `apps/api/src/common/decorators/roles.decorator.ts`, `apps/api/src/common/guards/roles.guard.ts`, controller mínimo de admin, `app.module.ts` (provider `APP_GUARD` do RolesGuard), specs
