@@ -9,9 +9,10 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AdminController } from './modules/admin/admin.controller.js';
+import { PatientsModule } from './modules/patients/patients.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), AuthModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), AuthModule, PatientsModule],
   controllers: [AppController, AdminController],
   providers: [
     AppService,

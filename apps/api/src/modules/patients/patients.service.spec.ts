@@ -1,0 +1,248 @@
+import { ConflictException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { Prisma } from '../../../generated/prisma/client.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { CreatePatientDto } from './dto/create-patient.dto.js';
+import { PatientResponseDto } from './dto/patient-response.dto.js';
+import { PatientsService } from './patients.service.js';
+
+type PrismaMock = {
+  patient: {
+    create: ReturnType<typeof vi.fn>;
+    findFirst: ReturnType<typeof vi.fn>;
+  };
+};
+
+function createPrismaMock(): PrismaMock {
+  return {
+    patient: {
+      create: vi.fn(),
+      findFirst: vi.fn(),
+    },
+  };
+}
+
+async function validateCreatePatientDto(payload: Record<string, unknown>) {
+  const dto = plainToInstance(CreatePatientDto, payload);
+  return validate(dto);
+}
+
+describe('PatientsService', () => {
+  let prisma: PrismaMock;
+  let service: PatientsService;
+
+  const userId = 'user-1';
+  const createdAt = new Date('2026-01-01T00:00:00.000Z');
+  const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+  const validPayload = {
+    name: 'Maria Silva',
+    cpf: '52998224725',
+    phone: '(11) 99999-9999',
+    birthDate: '1990-05-10',
+    comorbidities: ['Hipertensão'],
+  };
+
+  beforeEach(() => {
+    prisma = createPrismaMock();
+    service = new PatientsService(prisma as unknown as PrismaService);
+  });
+
+  it('creates a patient linked to the authenticated user and returns response DTO (ID6)', async () => {
+    prisma.patient.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'patient-1',
+        isActive: true,
+        chiefComplaint: null,
+        clinicalHistory: null,
+        createdAt,
+        updatedAt,
+        ...data,
+      }),
+    );
+
+    const result = await service.create(userId, validPayload);
+
+    expect(prisma.patient.create).toHaveBeenCalledWith({
+      data: {
+        userId,
+        name: validPayload.name,
+        cpf: validPayload.cpf,
+        phone: validPayload.phone,
+        birthDate: new Date(validPayload.birthDate),
+        chiefComplaint: null,
+        clinicalHistory: null,
+        comorbidities: validPayload.comorbidities,
+      },
+    });
+    expect(result).toBeInstanceOf(PatientResponseDto);
+    expect(result).toEqual({
+      id: 'patient-1',
+      userId,
+      name: validPayload.name,
+      cpf: validPayload.cpf,
+      phone: validPayload.phone,
+      birthDate: new Date(validPayload.birthDate),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: validPayload.comorbidities,
+      isActive: true,
+      createdAt,
+      updatedAt,
+    });
+  });
+
+  it('rejects duplicate CPF in the same physiotherapist wallet with conflict', async () => {
+    prisma.patient.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['userId', 'cpf'] },
+      }),
+    );
+
+    await expect(service.create(userId, validPayload)).rejects.toThrow(
+      new ConflictException('CPF já está em uso.'),
+    );
+  });
+
+  it('allows the same CPF for a different physiotherapist', async () => {
+    prisma.patient.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: `patient-${data.userId as string}`,
+        isActive: true,
+        chiefComplaint: null,
+        clinicalHistory: null,
+        createdAt,
+        updatedAt,
+        ...data,
+      }),
+    );
+
+    await expect(service.create('user-1', validPayload)).resolves.toMatchObject({
+      userId: 'user-1',
+      cpf: validPayload.cpf,
+    });
+    await expect(service.create('user-2', validPayload)).resolves.toMatchObject({
+      userId: 'user-2',
+      cpf: validPayload.cpf,
+    });
+
+    expect(prisma.patient.create).toHaveBeenCalledTimes(2);
+    expect(prisma.patient.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ data: expect.objectContaining({ userId: 'user-1' }) }),
+    );
+    expect(prisma.patient.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ data: expect.objectContaining({ userId: 'user-2' }) }),
+    );
+  });
+
+  it('always scopes patient operations by userId and returns DTO', async () => {
+    prisma.patient.findFirst.mockResolvedValue({
+      id: 'patient-1',
+      userId: 'user-1',
+      name: validPayload.name,
+      cpf: validPayload.cpf,
+      phone: validPayload.phone,
+      birthDate: new Date(validPayload.birthDate),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: [],
+      isActive: true,
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await service.findOwnedById('user-1', 'patient-1');
+
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+    });
+    expect(result).toBeInstanceOf(PatientResponseDto);
+  });
+});
+
+describe('CreatePatientDto validation', () => {
+  const validPayload = {
+    name: 'Maria Silva',
+    cpf: '52998224725',
+    phone: '(11) 99999-9999',
+    birthDate: '1990-05-10',
+    comorbidities: ['Hipertensão'],
+  };
+
+  it('rejects missing required fields and identifies each one', async () => {
+    const errors = await validateCreatePatientDto({
+      name: '',
+      cpf: '',
+      phone: '',
+      birthDate: '',
+    });
+
+    const invalidFields = errors.map((error) => error.property);
+    expect(invalidFields).toEqual(
+      expect.arrayContaining(['name', 'cpf', 'phone', 'birthDate']),
+    );
+    const nameError = errors.find((error) => error.property === 'name');
+    const phoneError = errors.find((error) => error.property === 'phone');
+    const birthDateError = errors.find((error) => error.property === 'birthDate');
+    expect(Object.values(nameError?.constraints ?? {})).toContain('Nome é obrigatório.');
+    expect(Object.values(phoneError?.constraints ?? {})).toContain('Telefone é obrigatório.');
+    expect(Object.values(birthDateError?.constraints ?? {})).toContain(
+      'Data de nascimento é obrigatória.',
+    );
+  });
+
+  it('rejects CPF with invalid checksum with a CPF-specific error', async () => {
+    const errors = await validateCreatePatientDto({
+      ...validPayload,
+      cpf: '52998224724',
+    });
+
+    const cpfError = errors.find((error) => error.property === 'cpf');
+    expect(cpfError).toBeDefined();
+    expect(Object.values(cpfError?.constraints ?? {})).toContain('CPF inválido.');
+  });
+
+  it('rejects CPF with invalid format with a CPF-specific error', async () => {
+    const errors = await validateCreatePatientDto({
+      ...validPayload,
+      cpf: '123',
+    });
+
+    const cpfError = errors.find((error) => error.property === 'cpf');
+    expect(cpfError).toBeDefined();
+    expect(Object.values(cpfError?.constraints ?? {})).toContain('CPF inválido.');
+  });
+
+  it('rejects CPF with repeated digits', async () => {
+    const errors = await validateCreatePatientDto({
+      ...validPayload,
+      cpf: '11111111111',
+    });
+
+    const cpfError = errors.find((error) => error.property === 'cpf');
+    expect(cpfError).toBeDefined();
+    expect(Object.values(cpfError?.constraints ?? {})).toContain('CPF inválido.');
+  });
+
+  it('rejects future birthDate', async () => {
+    const errors = await validateCreatePatientDto({
+      ...validPayload,
+      birthDate: '2999-01-01',
+    });
+
+    const birthDateError = errors.find((error) => error.property === 'birthDate');
+    expect(birthDateError).toBeDefined();
+    expect(Object.values(birthDateError?.constraints ?? {})).toContain(
+      'Data de nascimento não pode ser futura.',
+    );
+  });
+
+  it('accepts a valid payload', async () => {
+    const errors = await validateCreatePatientDto(validPayload);
+    expect(errors).toHaveLength(0);
+  });
+});

@@ -43,7 +43,7 @@
   - Teste primeiro: unitário de `AuthService.login` com e-mail inexistente verifica que `bcrypt.compare` foi chamado (spy/mock) contra um hash dummy e que a exceção é `UnauthorizedException('Credenciais inválidas')`. Falha antes (curto-circuito em `!user`).
   - Arquivos previstos: `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/auth/auth.service.spec.ts`
 
-- [ ] **Tarefa 5 — POST /patients: cadastro com validação e CPF único por dono**
+- [x] **Tarefa 5 — POST /patients: cadastro com validação e CPF único por dono**
   - Cobre: CA1, CA2, CA3, CA4, CA15 (regra de dono no Service)
   - Teste primeiro: e2e/unitários do controller+service — cadastro válido → 201 vinculado ao `userId` do token; CPF com checksum inválido ou formato errado → 400 com erro específico de CPF; campos obrigatórios em branco → 400 apontando os campos; CPF já existente na carteira → 409; mesmo CPF para outro fisioterapeuta → 201; `PatientsService` sempre filtra por `userId`. Falham antes (módulo, DTO e validador não existem).
   - Arquivos previstos: `apps/api/src/modules/patients/*` (module, controller, service, dto, `cpf.ts`), specs `patients.controller.spec.ts` / `patients.service.spec.ts`
