@@ -1,0 +1,69 @@
+<main class="min-h-screen bg-[#F8FAFC] px-4 py-8">
+  <div class="mx-auto w-full max-w-3xl bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-8">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-[#0F2922]">Perfil do paciente</h1>
+        <p class="text-sm text-[#52605C] mt-1">Dados cadastrais e clínicos</p>
+      </div>
+      <a routerLink="/patients" class="text-sm text-[#2E9C7C] hover:underline">Voltar</a>
+    </div>
+
+    @if (connectivityError()) {
+      <div data-testid="connectivity-error" role="alert" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-[#DC2626]">
+        {{ connectivityError() }}
+      </div>
+    }
+
+    @if (actionError()) {
+      <div data-testid="action-error" role="alert" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-[#DC2626]">
+        {{ actionError() }}
+      </div>
+    }
+
+    @if (isLoading()) {
+      <p class="text-sm text-[#52605C]">Carregando...</p>
+    } @else if (patient()) {
+      <div class="space-y-4">
+        <div>
+          <p class="text-xs text-[#52605C] uppercase tracking-wide">Nome</p>
+          <p class="text-[#0F2922] font-medium" data-testid="patient-name">{{ patient()!.name }}</p>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <p class="text-xs text-[#52605C] uppercase tracking-wide">CPF</p>
+            <p class="text-[#0F2922]">{{ patient()!.cpf }}</p>
+          </div>
+          <div>
+            <p class="text-xs text-[#52605C] uppercase tracking-wide">Telefone</p>
+            <p class="text-[#0F2922]">{{ patient()!.phone }}</p>
+          </div>
+        </div>
+        <div>
+          <p class="text-xs text-[#52605C] uppercase tracking-wide">Data de nascimento</p>
+          <p class="text-[#0F2922]">{{ patient()!.birthDate }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#52605C] uppercase tracking-wide">Queixa principal</p>
+          <p class="text-[#0F2922]" data-testid="chief-complaint">{{ patient()!.chiefComplaint || '—' }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#52605C] uppercase tracking-wide">Histórico clínico</p>
+          <p class="text-[#0F2922]" data-testid="clinical-history">{{ patient()!.clinicalHistory || '—' }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#52605C] uppercase tracking-wide">Comorbidades</p>
+          <p class="text-[#0F2922]" data-testid="comorbidities">{{ patient()!.comorbidities?.length ? patient()!.comorbidities.join(', ') : '—' }}</p>
+        </div>
+
+        <div class="flex gap-3 pt-4 border-t border-slate-200">
+          <a [routerLink]="['/patients', patient()!.id, 'edit']" class="px-4 py-2 rounded-lg font-medium text-sm border border-slate-300 text-[#0F2922] hover:bg-slate-50">Editar</a>
+          @if (patient()!.isActive) {
+            <button type="button" data-testid="inactivate-button" (click)="onInactivate()" class="px-4 py-2 rounded-lg font-medium text-sm border border-red-200 text-[#DC2626] hover:bg-red-50">Inativar</button>
+          } @else {
+            <button type="button" data-testid="reactivate-button" (click)="onReactivate()" class="px-4 py-2 rounded-lg font-medium text-sm border border-[#2E9C7C] text-[#2E9C7C] hover:bg-[#F0FAF7]">Reativar</button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</main>

@@ -31,15 +31,16 @@ export class PatientsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Lista pacientes ativos da carteira do fisioterapeuta.' })
+  @ApiOperation({ summary: 'Lista pacientes da carteira do fisioterapeuta por status.' })
   @ApiQuery({ name: 'search', required: false, type: String, description: 'Busca parcial por nome (case-insensitive).' })
-  @ApiResponse({ status: 200, description: 'Lista de pacientes ativos.' })
+  @ApiQuery({ name: 'status', required: false, enum: ['active', 'inactive'], description: 'Filtra por status; padrão active.' })
+  @ApiResponse({ status: 200, description: 'Lista de pacientes filtrada por status.' })
   @ApiResponse({ status: 401, description: 'Token ausente ou inválido.' })
   list(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListPatientsQueryDto,
   ): Promise<PatientListItemDto[]> {
-    return this.patientsService.list(user.userId, query.search);
+    return this.patientsService.list(user.userId, query.search, query.status);
   }
 
   @Get(':id')

@@ -218,6 +218,34 @@ describe('PatientsService', () => {
     });
   });
 
+  it('lists inactive patients when status is inactive, scoped by owner (CA9)', async () => {
+    prisma.patient.findMany.mockResolvedValue([
+      {
+        id: 'patient-inactive',
+        userId: 'user-1',
+        name: 'Ana Inativa',
+        cpf: '52998224725',
+        phone: validPayload.phone,
+        birthDate: new Date(validPayload.birthDate),
+        chiefComplaint: null,
+        clinicalHistory: null,
+        comorbidities: [],
+        isActive: false,
+        createdAt,
+        updatedAt,
+      },
+    ]);
+
+    const result = await service.list('user-1', undefined, 'inactive');
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', isActive: false },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ id: 'patient-inactive', isActive: false });
+  });
+
   it('findOne returns owned patient profile with clinical fields (CA5)', async () => {
     prisma.patient.findFirst.mockResolvedValue({
       id: 'patient-1',

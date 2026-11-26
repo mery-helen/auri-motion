@@ -902,3 +902,114 @@ describe('PatientsController (Tarefa 8 - PATCH /patients/:id/inactivate e /react
     expect(prisma.patient.updateMany).not.toHaveBeenCalled();
   });
 });
+
+
+describe('PatientsController (Tarefa 9 R2 - GET /patients?status=inactive)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaMock;
+  let jwtService: JwtService;
+
+  const createdAt = new Date('2026-01-01T00:00:00.000Z');
+  const updatedAt = new Date('2026-01-01T00:00:00.000Z');
+
+  async function authHeader(userId = 'user-1', role: Role = Role.CUSTOMER) {
+    const token = await jwtService.signAsync(
+      { sub: userId, role },
+      { secret: 'test-secret', expiresIn: 3600 },
+    );
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  function patientEntity(overrides: Partial<Record<string, unknown>> = {}) {
+    return {
+      id: 'patient-1',
+      userId: 'user-1',
+      name: 'Ana Maria',
+      cpf: '52998224725',
+      phone: '(11) 99999-9999',
+      birthDate: new Date('1990-05-10T00:00:00.000Z'),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: [],
+      isActive: false,
+      createdAt,
+      updatedAt,
+      ...overrides,
+    };
+  }
+
+  beforeEach(async () => {
+    prisma = createPrismaMock();
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [PatientsModule, PassportModule.register({ defaultStrategy: 'jwt' })],
+      providers: [
+        JwtStrategy,
+        JwtService,
+        { provide: ConfigService, useValue: createConfigServiceMock() },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        {
+          provide: APP_PIPE,
+          useValue: new ValidationPipe({
+            transform: true,
+            whitelist: true,
+            forbidNonWhitelisted: true,
+          }),
+        },
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+
+    jwtService = moduleRef.get(JwtService);
+
+    app = moduleRef.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /patients?status=inactive returns only inactive patients owned by user (CA9)', async () => {
+    prisma.patient.findMany.mockResolvedValue([
+      patientEntity({ id: 'p-inactive', userId: 'user-1', name: 'Ana Inativa', isActive: false }),
+    ]);
+
+    const response = await request(app.getHttpServer())
+      .get('/patients?status=inactive')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', isActive: false },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]).toMatchObject({ id: 'p-inactive', isActive: false });
+    expect(response.body.data[0]).not.toHaveProperty('cpf');
+  });
+
+  it('GET /patients?status=inactive does not return inactive patients from another owner (CA8/CA15)', async () => {
+    const all = [
+      patientEntity({ id: 'p1', userId: 'user-1', name: 'Minha', isActive: false }),
+      patientEntity({ id: 'p2', userId: 'user-2', name: 'Outra', isActive: false }),
+    ];
+    prisma.patient.findMany.mockImplementation(async ({ where }: { where: { userId: string; isActive: boolean } }) =>
+      all.filter((p) => p.userId === where.userId && p.isActive === where.isActive),
+    );
+
+    const response = await request(app.getHttpServer())
+      .get('/patients?status=inactive')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]).toMatchObject({ id: 'p1', name: 'Minha' });
+    expect(response.body.data.map((p: { id: string }) => p.id)).not.toContain('p2');
+  });
+});

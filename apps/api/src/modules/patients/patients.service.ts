@@ -36,13 +36,18 @@ export class PatientsService {
     }
   }
 
-  async list(userId: string, search?: string): Promise<PatientListItemDto[]> {
+  async list(
+    userId: string,
+    search?: string,
+    status: 'active' | 'inactive' = 'active',
+  ): Promise<PatientListItemDto[]> {
     const normalizedSearch = search?.trim();
+    const isActive = status !== 'inactive';
 
     const patients = await this.prisma.patient.findMany({
       where: {
         userId,
-        isActive: true,
+        isActive,
         ...(normalizedSearch
           ? { name: { contains: normalizedSearch, mode: 'insensitive' } }
           : {}),

@@ -16,12 +16,35 @@ export const routes: Routes = [
       import('./features/auth/register/register.component').then((m) => m.RegisterComponent),
   },
   {
-    // TODO #2: rota provisória — a tela de listagem de pacientes ainda não existe (Issue #2 — US02).
     path: 'patients',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/patients/patients-stub/patients-stub.component').then(
-        (m) => m.PatientsStubComponent,
+      import('./features/patients/patients-list/patients-list.component').then(
+        (m) => m.PatientsListComponent,
+      ),
+  },
+  {
+    path: 'patients/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/patients/patient-form/patient-form.component').then(
+        (m) => m.PatientFormComponent,
+      ),
+  },
+  {
+    path: 'patients/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/patients/patient-profile/patient-profile.component').then(
+        (m) => m.PatientProfileComponent,
+      ),
+  },
+  {
+    path: 'patients/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/patients/patient-form/patient-form.component').then(
+        (m) => m.PatientFormComponent,
       ),
   },
   {
