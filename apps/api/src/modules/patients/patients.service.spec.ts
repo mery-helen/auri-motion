@@ -11,6 +11,7 @@ type PrismaMock = {
   patient: {
     create: ReturnType<typeof vi.fn>;
     findFirst: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -19,6 +20,7 @@ function createPrismaMock(): PrismaMock {
     patient: {
       create: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
     },
   };
 }
@@ -161,6 +163,55 @@ describe('PatientsService', () => {
       where: { id: 'patient-1', userId: 'user-1' },
     });
     expect(result).toBeInstanceOf(PatientResponseDto);
+  });
+
+  it('lists only active patients for the authenticated user, scoped by owner (CA6/CA15)', async () => {
+    prisma.patient.findMany.mockResolvedValue([
+      {
+        id: 'patient-1',
+        userId: 'user-1',
+        name: 'Ana Maria',
+        cpf: '52998224725',
+        phone: validPayload.phone,
+        birthDate: new Date(validPayload.birthDate),
+        chiefComplaint: null,
+        clinicalHistory: null,
+        comorbidities: [],
+        isActive: true,
+        createdAt,
+        updatedAt,
+      },
+    ]);
+
+    const result = await service.list('user-1');
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', isActive: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).not.toHaveProperty('cpf');
+    expect(result[0]).not.toHaveProperty('userId');
+    expect(result[0]).toMatchObject({
+      id: 'patient-1',
+      name: 'Ana Maria',
+      isActive: true,
+    });
+  });
+
+  it('lists with partial case-insensitive name search and keeps owner/active filters (CA6)', async () => {
+    prisma.patient.findMany.mockResolvedValue([]);
+
+    await service.list('user-1', 'ana');
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        isActive: true,
+        name: { contains: 'ana', mode: 'insensitive' },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   });
 });
 

@@ -48,7 +48,7 @@
   - Teste primeiro: e2e/unitários do controller+service — cadastro válido → 201 vinculado ao `userId` do token; CPF com checksum inválido ou formato errado → 400 com erro específico de CPF; campos obrigatórios em branco → 400 apontando os campos; CPF já existente na carteira → 409; mesmo CPF para outro fisioterapeuta → 201; `PatientsService` sempre filtra por `userId`. Falham antes (módulo, DTO e validador não existem).
   - Arquivos previstos: `apps/api/src/modules/patients/*` (module, controller, service, dto, `cpf.ts`), specs `patients.controller.spec.ts` / `patients.service.spec.ts`
 
-- [ ] **Tarefa 6 — GET /patients: listagem do dono, busca por nome, só ativos**
+- [x] **Tarefa 6 — GET /patients: listagem do dono, busca por nome, só ativos**
   - Cobre: CA6 (backend)
   - Teste primeiro: e2e — dois fisioterapeutas com pacientes; listagem de um não retorna os do outro; `?search=ana` filtra parcial e case-insensitive; inativos não aparecem; payload da listagem não expõe `cpf`. Falha antes (endpoint não existe).
   - Arquivos previstos: `apps/api/src/modules/patients/patients.controller.ts`, `patients.service.ts`, DTO de saída da lista (sem CPF), specs
