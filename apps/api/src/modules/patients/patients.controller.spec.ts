@@ -723,3 +723,182 @@ describe('PatientsController (Tarefa 7 - GET /patients/:id e PUT /patients/:id)'
     expect(prisma.patient.updateMany).not.toHaveBeenCalled();
   });
 });
+
+describe('PatientsController (Tarefa 8 - PATCH /patients/:id/inactivate e /reactivate)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaMock;
+  let jwtService: JwtService;
+
+  const createdAt = new Date('2026-01-01T00:00:00.000Z');
+  const updatedAt = new Date('2026-01-02T00:00:00.000Z');
+
+  async function authHeader(userId = 'user-1', role: Role = Role.CUSTOMER) {
+    const token = await jwtService.signAsync(
+      { sub: userId, role },
+      { secret: 'test-secret', expiresIn: 3600 },
+    );
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  function patientEntity(overrides: Partial<Record<string, unknown>> = {}) {
+    return {
+      id: 'patient-1',
+      userId: 'user-1',
+      name: 'Ana Maria',
+      cpf: '52998224725',
+      phone: '(11) 99999-9999',
+      birthDate: new Date('1990-05-10T00:00:00.000Z'),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: [],
+      isActive: true,
+      createdAt,
+      updatedAt,
+      ...overrides,
+    };
+  }
+
+  beforeEach(async () => {
+    prisma = createPrismaMock();
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [PatientsModule, PassportModule.register({ defaultStrategy: 'jwt' })],
+      providers: [
+        JwtStrategy,
+        JwtService,
+        { provide: ConfigService, useValue: createConfigServiceMock() },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        {
+          provide: APP_PIPE,
+          useValue: new ValidationPipe({
+            transform: true,
+            whitelist: true,
+            forbidNonWhitelisted: true,
+          }),
+        },
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+
+    jwtService = moduleRef.get(JwtService);
+
+    app = moduleRef.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('PATCH /patients/:id/inactivate inactivates owned patient and it disappears from active listing without physical delete (CA6/CA9/RN09)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue(patientEntity({ isActive: false }));
+
+    const inactiveResponse = await request(app.getHttpServer())
+      .patch('/patients/patient-1/inactivate')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+      data: { isActive: false },
+    });
+    expect(inactiveResponse.body.data).toMatchObject({
+      id: 'patient-1',
+      userId: 'user-1',
+      isActive: false,
+    });
+
+    // Registro permanece no banco (sem delete); listagem de ativos não o inclui
+    expect(prisma.patient.delete).toBeUndefined();
+    expect(prisma.patient.deleteMany).toBeUndefined();
+
+    const activePatients = [patientEntity({ id: 'p2', name: 'Bruno' })];
+    prisma.patient.findMany.mockImplementation(async ({ where }: { where: { userId: string; isActive: boolean } }) =>
+      activePatients.filter((p) => p.userId === where.userId && p.isActive === where.isActive),
+    );
+
+    const listResponse = await request(app.getHttpServer())
+      .get('/patients')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(prisma.patient.findMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', isActive: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(listResponse.body.data.map((p: { id: string }) => p.id)).not.toContain('patient-1');
+  });
+
+  it('PATCH /patients/:id/reactivate returns patient to active listing (CA9)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue(patientEntity({ isActive: true }));
+
+    const reactivateResponse = await request(app.getHttpServer())
+      .patch('/patients/patient-1/reactivate')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+      data: { isActive: true },
+    });
+    expect(reactivateResponse.body.data).toMatchObject({
+      id: 'patient-1',
+      userId: 'user-1',
+      isActive: true,
+    });
+
+    prisma.patient.findMany.mockResolvedValue([patientEntity({ id: 'patient-1', isActive: true })]);
+
+    const listResponse = await request(app.getHttpServer())
+      .get('/patients')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(listResponse.body.data.map((p: { id: string }) => p.id)).toContain('patient-1');
+  });
+
+  it('PATCH /patients/:id/inactivate returns 404 for patient of another physiotherapist (CA8)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    const response = await request(app.getHttpServer())
+      .patch('/patients/patient-of-other/inactivate')
+      .set(await authHeader('user-1'))
+      .expect(404);
+
+    expect(response.body.erro).toBeDefined();
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-of-other', userId: 'user-1' },
+      data: { isActive: false },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /patients/:id/reactivate returns 404 for patient of another physiotherapist (CA8)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    const response = await request(app.getHttpServer())
+      .patch('/patients/patient-of-other/reactivate')
+      .set(await authHeader('user-1'))
+      .expect(404);
+
+    expect(response.body.erro).toBeDefined();
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-of-other', userId: 'user-1' },
+      data: { isActive: true },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('PATCH inactivate/reactivate requires authentication', async () => {
+    await request(app.getHttpServer()).patch('/patients/patient-1/inactivate').expect(401);
+    await request(app.getHttpServer()).patch('/patients/patient-1/reactivate').expect(401);
+    expect(prisma.patient.updateMany).not.toHaveBeenCalled();
+  });
+});

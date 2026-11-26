@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { CreatePatientDto } from './dto/create-patient.dto.js';
@@ -70,5 +70,31 @@ export class PatientsController {
     @Body() dto: UpdatePatientDto,
   ): Promise<PatientResponseDto> {
     return this.patientsService.update(user.userId, id, dto);
+  }
+
+  @Patch(':id/inactivate')
+  @ApiOperation({ summary: 'Inativa um paciente da carteira do fisioterapeuta.' })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, description: 'Paciente inativado com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Paciente não encontrado.' })
+  inactivate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<PatientResponseDto> {
+    return this.patientsService.inactivate(user.userId, id);
+  }
+
+  @Patch(':id/reactivate')
+  @ApiOperation({ summary: 'Reativa um paciente da carteira do fisioterapeuta.' })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, description: 'Paciente reativado com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Paciente não encontrado.' })
+  reactivate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<PatientResponseDto> {
+    return this.patientsService.reactivate(user.userId, id);
   }
 }

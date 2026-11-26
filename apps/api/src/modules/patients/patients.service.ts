@@ -112,4 +112,34 @@ export class PatientsService {
       throw error;
     }
   }
+
+  async inactivate(userId: string, patientId: string): Promise<PatientResponseDto> {
+    return this.setActiveStatus(userId, patientId, false);
+  }
+
+  async reactivate(userId: string, patientId: string): Promise<PatientResponseDto> {
+    return this.setActiveStatus(userId, patientId, true);
+  }
+
+  private async setActiveStatus(
+    userId: string,
+    patientId: string,
+    isActive: boolean,
+  ): Promise<PatientResponseDto> {
+    const { count } = await this.prisma.patient.updateMany({
+      where: { id: patientId, userId },
+      data: { isActive },
+    });
+    if (count === 0) {
+      throw new NotFoundException('Paciente não encontrado.');
+    }
+
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: patientId, userId },
+    });
+    if (!patient) {
+      throw new NotFoundException('Paciente não encontrado.');
+    }
+    return PatientResponseDto.fromEntity(patient);
+  }
 }

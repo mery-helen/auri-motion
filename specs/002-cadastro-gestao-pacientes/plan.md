@@ -58,7 +58,7 @@
   - Teste primeiro: e2e — `GET /patients/:id` retorna comorbidades, queixa e histórico; `PUT /patients/:id` persiste as alterações e o perfil reflete; token de outro fisioterapeuta em GET/PUT → 404 sem dados; PUT com CPF inválido (CA2) e CPF duplicado na carteira (CA3) → 400/409; PUT de paciente alheio → 404. Falham antes (endpoints não existem).
   - Arquivos previstos: `patients.controller.ts`, `patients.service.ts`, `dto/update-patient.dto.ts`, specs
 
-- [ ] **Tarefa 8 — Inativar e reativar paciente**
+- [x] **Tarefa 8 — Inativar e reativar paciente**
   - Cobre: CA9
   - Teste primeiro: e2e — inativar → paciente some da listagem (CA6), registro permanece no banco (sem delete); reativar → volta à listagem; inativar/reativar paciente de outro → 404. Falham antes (endpoints não existem).
   - Arquivos previstos: `patients.controller.ts`, `patients.service.ts`, specs

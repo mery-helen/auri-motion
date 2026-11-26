@@ -349,6 +349,94 @@ describe('PatientsService', () => {
     expect(prisma.patient.updateMany).not.toHaveBeenCalled();
     expect(prisma.patient.findFirst).not.toHaveBeenCalled();
   });
+
+  it('inactivate marks owned patient as inactive without physical delete and returns DTO (CA9/RN09)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue({
+      id: 'patient-1',
+      userId,
+      name: validPayload.name,
+      cpf: validPayload.cpf,
+      phone: validPayload.phone,
+      birthDate: new Date(validPayload.birthDate),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: [],
+      isActive: false,
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await service.inactivate(userId, 'patient-1');
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+      data: { isActive: false },
+    });
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+    });
+    expect(prisma.patient.delete).toBeUndefined();
+    expect(prisma.patient.deleteMany).toBeUndefined();
+    expect(result).toBeInstanceOf(PatientResponseDto);
+    expect(result.isActive).toBe(false);
+  });
+
+  it('inactivate throws NotFoundException for patient of another physiotherapist (CA8)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.inactivate(userId, 'patient-other')).rejects.toThrow(
+      new NotFoundException('Paciente não encontrado.'),
+    );
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-other', userId },
+      data: { isActive: false },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('reactivate marks owned patient as active and returns DTO (CA9)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue({
+      id: 'patient-1',
+      userId,
+      name: validPayload.name,
+      cpf: validPayload.cpf,
+      phone: validPayload.phone,
+      birthDate: new Date(validPayload.birthDate),
+      chiefComplaint: null,
+      clinicalHistory: null,
+      comorbidities: [],
+      isActive: true,
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await service.reactivate(userId, 'patient-1');
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+      data: { isActive: true },
+    });
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+    });
+    expect(result).toBeInstanceOf(PatientResponseDto);
+    expect(result.isActive).toBe(true);
+  });
+
+  it('reactivate throws NotFoundException for patient of another physiotherapist (CA8)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.reactivate(userId, 'patient-other')).rejects.toThrow(
+      new NotFoundException('Paciente não encontrado.'),
+    );
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-other', userId },
+      data: { isActive: true },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+  });
 });
 
 describe('CreatePatientDto validation', () => {
