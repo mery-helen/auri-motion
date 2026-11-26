@@ -20,6 +20,8 @@ type PrismaMock = {
     create: ReturnType<typeof vi.fn>;
     findFirst: ReturnType<typeof vi.fn>;
     findMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    updateMany: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -29,6 +31,8 @@ function createPrismaMock(): PrismaMock {
       create: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 }
@@ -481,5 +485,241 @@ describe('PatientsController (Tarefa 6 - GET /patients)', () => {
   it('GET /patients requires authentication', async () => {
     await request(app.getHttpServer()).get('/patients').expect(401);
     expect(prisma.patient.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('PatientsController (Tarefa 7 - GET /patients/:id e PUT /patients/:id)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaMock;
+  let jwtService: JwtService;
+
+  const createdAt = new Date('2026-01-01T00:00:00.000Z');
+  const updatedAt = new Date('2026-01-02T00:00:00.000Z');
+
+  async function authHeader(userId = 'user-1', role: Role = Role.CUSTOMER) {
+    const token = await jwtService.signAsync(
+      { sub: userId, role },
+      { secret: 'test-secret', expiresIn: 3600 },
+    );
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  function patientEntity(overrides: Partial<Record<string, unknown>> = {}) {
+    return {
+      id: 'patient-1',
+      userId: 'user-1',
+      name: 'Ana Maria',
+      cpf: '52998224725',
+      phone: '(11) 99999-9999',
+      birthDate: new Date('1990-05-10T00:00:00.000Z'),
+      chiefComplaint: 'Dor lombar',
+      clinicalHistory: 'Cirurgia em 2020',
+      comorbidities: ['Hipertensão'],
+      isActive: true,
+      createdAt,
+      updatedAt,
+      ...overrides,
+    };
+  }
+
+  beforeEach(async () => {
+    prisma = createPrismaMock();
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [PatientsModule, PassportModule.register({ defaultStrategy: 'jwt' })],
+      providers: [
+        JwtStrategy,
+        JwtService,
+        { provide: ConfigService, useValue: createConfigServiceMock() },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        {
+          provide: APP_PIPE,
+          useValue: new ValidationPipe({
+            transform: true,
+            whitelist: true,
+            forbidNonWhitelisted: true,
+          }),
+        },
+      ],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+
+    jwtService = moduleRef.get(JwtService);
+
+    app = moduleRef.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /patients/:id returns patient with comorbidities, chiefComplaint and clinicalHistory (CA5)', async () => {
+    prisma.patient.findFirst.mockResolvedValue(patientEntity());
+
+    const response = await request(app.getHttpServer())
+      .get('/patients/patient-1')
+      .set(await authHeader('user-1'))
+      .expect(200);
+
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+    });
+    expect(response.body.data).toEqual({
+      id: 'patient-1',
+      userId: 'user-1',
+      name: 'Ana Maria',
+      cpf: '52998224725',
+      phone: '(11) 99999-9999',
+      birthDate: new Date('1990-05-10T00:00:00.000Z').toISOString(),
+      chiefComplaint: 'Dor lombar',
+      clinicalHistory: 'Cirurgia em 2020',
+      comorbidities: ['Hipertensão'],
+      isActive: true,
+      createdAt: createdAt.toISOString(),
+      updatedAt: updatedAt.toISOString(),
+    });
+  });
+
+  it('GET /patients/:id returns 404 without data when patient belongs to another physiotherapist (CA8)', async () => {
+    prisma.patient.findFirst.mockResolvedValue(null);
+
+    const response = await request(app.getHttpServer())
+      .get('/patients/patient-of-other')
+      .set(await authHeader('user-1'))
+      .expect(404);
+
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-of-other', userId: 'user-1' },
+    });
+    expect(response.body.erro).toBeDefined();
+    expect(response.body.data).toBeUndefined();
+    expect(JSON.stringify(response.body)).not.toContain('52998224725');
+    expect(JSON.stringify(response.body)).not.toContain('Ana Maria');
+  });
+
+  it('PUT /patients/:id persists changes and profile reflects them (CA5/CA10)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue({
+      ...patientEntity(),
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      phone: '(11) 98888-7777',
+      birthDate: new Date('1991-01-01T00:00:00.000Z'),
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+      updatedAt,
+    });
+
+    const payload = {
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      phone: '(11) 98888-7777',
+      birthDate: '1991-01-01',
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+    };
+
+    const response = await request(app.getHttpServer())
+      .put('/patients/patient-1')
+      .set(await authHeader('user-1'))
+      .send(payload)
+      .expect(200);
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+      data: expect.objectContaining({
+        name: 'Ana Atualizada',
+        cpf: '39053344705',
+        phone: '(11) 98888-7777',
+        chiefComplaint: 'Dor cervical',
+        clinicalHistory: 'Sem cirurgias',
+        comorbidities: ['Diabetes'],
+      }),
+    });
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+    });
+    expect(response.body.data).toMatchObject({
+      id: 'patient-1',
+      userId: 'user-1',
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+    });
+  });
+
+  it('PUT /patients/:id returns 404 when patient belongs to another physiotherapist and scopes write by userId (CA8/R1)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    const response = await request(app.getHttpServer())
+      .put('/patients/patient-of-other')
+      .set(await authHeader('user-1'))
+      .send({ name: 'Tentativa' })
+      .expect(404);
+
+    expect(response.body.erro).toBeDefined();
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-of-other', userId: 'user-1' },
+      data: expect.objectContaining({ name: 'Tentativa' }),
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+    expect(prisma.patient.update).not.toHaveBeenCalled();
+  });
+
+  it('PUT /patients/:id rejects invalid CPF with 400 (CA2/CA10)', async () => {
+    prisma.patient.findFirst.mockResolvedValue(patientEntity());
+
+    const response = await request(app.getHttpServer())
+      .put('/patients/patient-1')
+      .set(await authHeader('user-1'))
+      .send({ cpf: '52998224724' })
+      .expect(400);
+
+    expect(response.body.erro).toContain('CPF inválido.');
+    expect(prisma.patient.update).not.toHaveBeenCalled();
+  });
+
+  it('PUT /patients/:id rejects duplicate CPF in wallet with 409 (CA3/CA10)', async () => {
+    const { Prisma } = await import('../../../generated/prisma/client.js');
+    prisma.patient.updateMany.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['userId', 'cpf'] },
+      }),
+    );
+
+    const response = await request(app.getHttpServer())
+      .put('/patients/patient-1')
+      .set(await authHeader('user-1'))
+      .send({ cpf: '39053344705' })
+      .expect(409);
+
+    expect(response.body.erro).toBe('CPF já está em uso.');
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId: 'user-1' },
+      data: expect.objectContaining({ cpf: '39053344705' }),
+    });
+  });
+
+  it('PUT /patients/:id rejects empty body with 400 (R1-S2)', async () => {
+    const response = await request(app.getHttpServer())
+      .put('/patients/patient-1')
+      .set(await authHeader('user-1'))
+      .send({})
+      .expect(400);
+
+    expect(response.body.erro).toBe('Nenhum campo informado para atualização.');
+    expect(prisma.patient.updateMany).not.toHaveBeenCalled();
   });
 });

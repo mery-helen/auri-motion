@@ -53,7 +53,7 @@
   - Teste primeiro: e2e — dois fisioterapeutas com pacientes; listagem de um não retorna os do outro; `?search=ana` filtra parcial e case-insensitive; inativos não aparecem; payload da listagem não expõe `cpf`. Falha antes (endpoint não existe).
   - Arquivos previstos: `apps/api/src/modules/patients/patients.controller.ts`, `patients.service.ts`, DTO de saída da lista (sem CPF), specs
 
-- [ ] **Tarefa 7 — Perfil e edição: queixa/histórico, regra de dono 404, edição com CA2/CA3**
+- [x] **Tarefa 7 — Perfil e edição: queixa/histórico, regra de dono 404, edição com CA2/CA3**
   - Cobre: CA5, CA8, CA10
   - Teste primeiro: e2e — `GET /patients/:id` retorna comorbidades, queixa e histórico; `PUT /patients/:id` persiste as alterações e o perfil reflete; token de outro fisioterapeuta em GET/PUT → 404 sem dados; PUT com CPF inválido (CA2) e CPF duplicado na carteira (CA3) → 400/409; PUT de paciente alheio → 404. Falham antes (endpoints não existem).
   - Arquivos previstos: `patients.controller.ts`, `patients.service.ts`, `dto/update-patient.dto.ts`, specs

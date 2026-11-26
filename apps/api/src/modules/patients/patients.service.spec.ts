@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Prisma } from '../../../generated/prisma/client.js';
@@ -12,6 +12,8 @@ type PrismaMock = {
     create: ReturnType<typeof vi.fn>;
     findFirst: ReturnType<typeof vi.fn>;
     findMany: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    updateMany: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -21,6 +23,8 @@ function createPrismaMock(): PrismaMock {
       create: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
     },
   };
 }
@@ -212,6 +216,138 @@ describe('PatientsService', () => {
       },
       orderBy: { createdAt: 'desc' },
     });
+  });
+
+  it('findOne returns owned patient profile with clinical fields (CA5)', async () => {
+    prisma.patient.findFirst.mockResolvedValue({
+      id: 'patient-1',
+      userId,
+      name: validPayload.name,
+      cpf: validPayload.cpf,
+      phone: validPayload.phone,
+      birthDate: new Date(validPayload.birthDate),
+      chiefComplaint: 'Dor lombar',
+      clinicalHistory: 'Cirurgia em 2020',
+      comorbidities: ['Hipertensão'],
+      isActive: true,
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await service.findOne(userId, 'patient-1');
+
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+    });
+    expect(result).toMatchObject({
+      chiefComplaint: 'Dor lombar',
+      clinicalHistory: 'Cirurgia em 2020',
+      comorbidities: ['Hipertensão'],
+    });
+  });
+
+  it('findOne throws NotFoundException when patient is not owned (CA8)', async () => {
+    prisma.patient.findFirst.mockResolvedValue(null);
+
+    await expect(service.findOne(userId, 'patient-other')).rejects.toThrow(
+      new NotFoundException('Paciente não encontrado.'),
+    );
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-other', userId },
+    });
+  });
+
+  it('update persists changes for owned patient using owner-scoped write and returns DTO (CA5/CA10)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 1 });
+    prisma.patient.findFirst.mockResolvedValue({
+      id: 'patient-1',
+      userId,
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      phone: '(11) 98888-7777',
+      birthDate: new Date('1991-01-01'),
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+      isActive: true,
+      createdAt,
+      updatedAt,
+    });
+
+    const result = await service.update(userId, 'patient-1', {
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      phone: '(11) 98888-7777',
+      birthDate: '1991-01-01',
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+    });
+
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+      data: {
+        name: 'Ana Atualizada',
+        cpf: '39053344705',
+        phone: '(11) 98888-7777',
+        birthDate: new Date('1991-01-01'),
+        chiefComplaint: 'Dor cervical',
+        clinicalHistory: 'Sem cirurgias',
+        comorbidities: ['Diabetes'],
+      },
+    });
+    expect(prisma.patient.findFirst).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+    });
+    expect(prisma.patient.update).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      name: 'Ana Atualizada',
+      cpf: '39053344705',
+      chiefComplaint: 'Dor cervical',
+      clinicalHistory: 'Sem cirurgias',
+      comorbidities: ['Diabetes'],
+    });
+  });
+
+  it('update throws NotFoundException for patient of another physiotherapist and scopes write by userId (CA8/R1)', async () => {
+    prisma.patient.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(service.update(userId, 'patient-other', { name: 'X' })).rejects.toThrow(
+      new NotFoundException('Paciente não encontrado.'),
+    );
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-other', userId },
+      data: { name: 'X' },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+    expect(prisma.patient.update).not.toHaveBeenCalled();
+  });
+
+  it('update rejects duplicate CPF in same wallet with ConflictException (CA3/CA10)', async () => {
+    prisma.patient.updateMany.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['userId', 'cpf'] },
+      }),
+    );
+
+    await expect(service.update(userId, 'patient-1', { cpf: '39053344705' })).rejects.toThrow(
+      new ConflictException('CPF já está em uso.'),
+    );
+    expect(prisma.patient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'patient-1', userId },
+      data: { cpf: '39053344705' },
+    });
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('update rejects empty body with BadRequestException (R1-S2)', async () => {
+    await expect(service.update(userId, 'patient-1', {})).rejects.toThrow(
+      new BadRequestException('Nenhum campo informado para atualização.'),
+    );
+    expect(prisma.patient.updateMany).not.toHaveBeenCalled();
+    expect(prisma.patient.findFirst).not.toHaveBeenCalled();
   });
 });
 
