@@ -1,8 +1,8 @@
 # 🛠️ Architecture / Software Design Document
 
 **Projeto:** Auri Motion  
-**Versão:** 1.7.0 · US01 implementada  
-**Última atualização:** 2026-11-15  
+**Versão:** 1.8.0 · US01 e US02 implementadas  
+**Última atualização:** 2026-11-27  
 
 > 🤖 **O `prd.md` responde _o quê_ o produto faz. Este responde _onde as coisas
 > moram e como se chamam_.** Detalhe de tela — rota, componente, contrato —
@@ -85,10 +85,10 @@ Declaradas aqui para uso como critério fixo pelos revisores (IDs 6–10, 14, 17
 | **ID7** | Todo endpoint recebe e valida entrada via **DTO** decorado com `class-validator`. `ValidationPipe` global com `whitelist: true` e `forbidNonWhitelisted: true` — campos não declarados no DTO são bloqueados. |
 | **ID8** | Operações relacionais executadas exclusivamente via **Prisma ORM** (`PrismaService` injetado nos services). Queries SQL brutas proibidas em código de produção. |
 | **ID9** | Autenticação via **JWT** (`@nestjs/jwt` + `@nestjs/passport` + `passport-jwt`). Rotas protegidas com `JwtAuthGuard` e injeção do usuário logado via `@CurrentUser()`. Payload do token contém `{ sub, role }`, onde `role` é o enum `Role` fixado pelo servidor no cadastro (CA13, US02) e persistido em `User`. Motivo da mudança: o `RolesGuard` (CA14) precisa da role no token para autorizar endpoints por papel sem consulta extra ao banco. Consequência: alterações de papel só têm efeito quando o token expira/é renovado. O isolamento dos dados continua garantido pelo filtro de `userId` em todas as consultas. |
-| **ID10** | **Interceptor global** de resposta: envelope `{ data, meta }` para sucesso. **Exception Filter global** para erros: envelope `{ error: { code, message } }` — nenhum stack trace vaza em produção. **Ainda não implementado**: não existe `ResponseInterceptor` nem `GlobalExceptionFilter` em `apps/api/src/common/` (o diretório contém apenas `decorators/` e `guards/`); `main.ts` registra somente o `ValidationPipe` global, e erros seguem o filtro padrão do NestJS |
+| **ID10** | **Interceptor global** de resposta: envelope `{ data }` para sucesso (via `TransformInterceptor` em `apps/api/src/common/interceptors/transform.interceptor.ts`, registrado via `APP_INTERCEPTOR` no `app.module.ts`). **Exception Filter global** para erros: envelope `{ statusCode, erro }` (via `AllExceptionsFilter` em `apps/api/src/common/filters/all-exceptions.filter.ts`, registrado via `APP_FILTER` no `app.module.ts`). **ValidationPipe global** via `APP_PIPE` no `app.module.ts` com `transform: true`, `whitelist: true`, `forbidNonWhitelisted: true`. Nenhum stack trace vaza em produção. |
 | **ID14** | Swagger gerado do código via `@nestjs/swagger`, servido em `/docs`. O arquivo `swagger.json` **não é commitado** — a fonte é o endpoint vivo. Frontend deriva contratos do Swagger. **Implementado**: `buildSwaggerConfig()` em `apps/api/src/swagger.config.ts` configura `addBearerAuth()`, montado em `/docs` no `main.ts`, e os endpoints protegidos usam `@ApiBearerAuth()` |
 | **ID17** | Credenciais e variáveis sensíveis (`DATABASE_URL`, `JWT_SECRET`, `MP_ACCESS_TOKEN`, etc.) **jamais aparecem no repositório**. Carregadas via `ConfigModule` com `validationSchema` (Joi) e injetadas como variáveis de ambiente na plataforma de hospedagem. **Parcial — ainda não implementado o `validationSchema` (Joi)**: `app.module.ts` usa `ConfigModule.forRoot({ isGlobal: true })` sem `validationSchema`, e `joi` não está instalado. A parte "jamais no repositório" vale: `.env` está no `.gitignore` |
-| **ID18** | Pipeline de CI via **GitHub Actions**: roda Vitest + oxlint na API e Vitest + ng lint na Web no push e no PR antes do merge na `main`. Merge bloqueado se a suite falhar. **Ainda não implementado**: `.github/workflows/` contém apenas `portao-de-entendimento.yml` e `site.yml` — nenhum workflow roda testes ou lint |
+| **ID18** | Pipeline de CI via **GitHub Actions** (`.github/workflows/ci.yml`): roda no push e PR na `main`. Usa Ubuntu + PostgreSQL 16 (service container). Passos: `npm ci`, `npx prisma generate` (API), `npm run build -w apps/api`, `npm run build -w apps/web`, `npx prisma migrate deploy` (API), `npm run test -w apps/api` (unitários), `npm run test:e2e -w apps/api` (e2e), `npm run lint -w apps/api` (oxlint). Merge bloqueado se falhar. O frontend roda apenas build + lint (testes via `ng test` não estão no workflow). |
 | **ID19** | API hospedada no **Render** (container Docker). Frontend Angular hospedado na **Vercel**. Banco PostgreSQL em produção: **Neon.tech** com Connection Pooling do Prisma (`?pgbouncer=true` na `DATABASE_URL` de produção). **Não verificável pelo repositório**: não há Dockerfile, `render.yaml` ou `vercel.json` — é padrão declarado para produção, não estado verificado |
 | **ID20** | Fluxo de pagamento via **Mercado Pago SDK** em sandbox: emissão de Pix via Checkout Transparente (Payments API: `payment.create` com `payment_method_id: 'pix'`) criada exclusivamente no servidor (nunca no frontend), com `date_of_expiration` de 5 minutos. O gateway retorna QR Code dinâmico (`qr_code_base64`), Pix Copia e Cola (`qr_code`), link (`ticket_url`) e o identificador `mpPaymentId`. A cobrança é persistida em `Billing` com status `PENDING`, `expiresAt` (5 minutos) e `mpPaymentId`. **Ainda não implementado**: `mercadopago` não está instalado e não existe `modules/billing/` — US04 pendente |
 | **ID21** | Webhook de confirmação recebido no endpoint `POST /webhooks/mercadopago` (notificação de pagamento com `data.id` correspondente ao `mpPaymentId`). **Validação de assinatura** via header `x-signature` antes de qualquer alteração de estado. Consulta ao status da transação via SDK (`approved`), criação do registro em `Payment` e atualização da cobrança para `PAID`. Processamento idempotente: cobrança já `PAID` é ignorada silenciosamente (RN07 + RN08). **Ainda não implementado**: `mercadopago` não está instalado e não existe `modules/payments/` — US05 pendente |
@@ -96,6 +96,14 @@ Declaradas aqui para uso como critério fixo pelos revisores (IDs 6–10, 14, 17
 ### 🌐 2.3. O contrato da API
 
 Swagger gerado do código via `@nestjs/swagger` e servido em `/docs` (configuração centralizada em `buildSwaggerConfig()` em `apps/api/src/swagger.config.ts` com `addBearerAuth()`). Endpoints protegidos declaram `@ApiBearerAuth()`, enquanto rotas `@Public()` não exigem Bearer. O arquivo `swagger.json` **não é commitado** — a fonte do contrato para o frontend é o endpoint vivo (`/docs` / `/docs-json`).
+
+### 🔐 2.5. Validade e armazenamento do token JWT
+
+**Validade do token (`JWT_EXPIRES_IN`):** definido em `.env` (padrão `3600` = 1 hora, ver `apps/api/.env.example` e `apps/api/src/modules/auth/jwt-expires-in.ts`). O `AuthService.login` lê esse valor via `ConfigService`, converte para segundos inteiros e passa ao `JwtService.signAsync({ sub, role }, { expiresIn })`. **Motivo da escolha (1 hora):** token curto limita a janela em que um papel desatualizado no token pode ser explorado. Como o `role` viaja dentro do token (ID9) e o `RolesGuard` autoriza sem consultar o banco, uma alteração de papel no banco só surtirá efeito quando o token expirar/for renovado. Janela menor reduz o risco.
+
+**Armazenamento no navegador:** `apps/web/src/app/core/session/token.store.ts` salva o token em `localStorage` (chave `auri-motion.access-token`). **Motivo:** simplicidade — `localStorage` persiste entre abas/sessões e não requer configuração de cookies. **Risco:** qualquer JavaScript executado na página (inclusive código injetado via XSS) pode ler o `localStorage` e roubar o token. Alternativa mais segura seria cookie `httpOnly` + `Secure` + `SameSite`, que o JavaScript não acessa, mas exige configuração de CORS, domínio, renovação silenciosa e está fora do escopo atual.
+
+**Comportamento do `RolesGuard`:** `@Roles(Role.ADMIN)` permite **apenas** `ADMIN`; `@Roles(Role.CUSTOMER)` permite **apenas** `CUSTOMER`. Não há herança (ADMIN **não** passa em rota `@Roles(Role.CUSTOMER)`). O papel de quem se cadastra é **fixado no servidor** como `CUSTOMER` (`AuthService.register` ignora qualquer `role` enviado no body e grava `'CUSTOMER'` — ver `apps/api/src/modules/auth/auth.service.ts:48`).
 
 ### ⏰ 2.4. Expiração de cobranças (ainda não implementado)
 
@@ -115,7 +123,7 @@ Padrão declarado: Job agendado com `@nestjs/schedule` (`@Cron` a cada 1 minuto)
 .
 ├── .agents/                    # constituição, workflows e prompts dos agentes (§1)
 ├── .claude/ .cursor/ .opencode/ # cascas de cada ferramenta — só apontam para .agents/
-├── .github/                    # template de PR, o Portão de Entendimento e o Site do método — nenhum workflow roda testes/lint (ID18)
+├── .github/                    # template de PR, o Portão de Entendimento e o Site do método; CI em `ci.yml` roda build, testes (unit + e2e) e lint da API no push/PR (ID18)
 ├── .gitattributes              # normalização universal de quebra de linha (LF)
 ├── .gitignore                  # único, na raiz (cobre node_modules, build, .env e generated)
 ├── package.json                # orquestrador: workspaces ("apps/*") e scripts com -w
@@ -215,7 +223,7 @@ O `AppointmentsService` lê a cobrança por consulta de leitura via Prisma (`inc
 
 | Termo PRD (PT-BR) | Entidade técnica (EN) | Atributos principais |
 | :---------------- | :-------------------- | :------------------- |
-| Fisioterapeuta | `User` | `id`, `name`, `email`, `passwordHash`, `createdAt` |
+| Fisioterapeuta | `User` | `id`, `name`, `email`, `passwordHash`, `role` (`CUSTOMER` \| `ADMIN`), `createdAt` |
 | Paciente | `Patient` | `id`, `userId` (FK), `name`, `cpf`(único por `userId`, RN12), `birthDate`, `phone`, `chiefComplaint`, `clinicalHistory`, `comorbidities` (String[]), `isActive`, `createdAt` |
 | Comorbidade | _(coluna `comorbidities` em `Patient`)_ | Lista de textos armazenada diretamente no registro do paciente; sem entidade separada. |
 | Atendimento (Sessão) | `Appointment` | `id`, `patientId` (FK), `userId` (FK), `scheduledAt`, `durationMinutes` (padrão 60), `status` (`SCHEDULED` \| `COMPLETED` \| `CANCELED`), `clinicalNotes`, `therapeuticConduct`, `sessionValue`, `createdAt`; conflito de horário detectado por sobreposição de `scheduledAt + durationMinutes`. |
@@ -240,6 +248,7 @@ erDiagram
         string name
         string email UK
         string passwordHash
+        string role
         datetime createdAt
     }
 
@@ -255,6 +264,7 @@ erDiagram
         string[] comorbidities
         boolean isActive
         datetime createdAt
+        datetime updatedAt
     }
 
     Appointment {
@@ -306,7 +316,7 @@ erDiagram
 | Ambiente | Onde roda | Como conecta |
 | :--- | :--- | :--- |
 | **Local** | PostgreSQL 16 via Docker (`docker compose up`) | `DATABASE_URL` em `.env` local (não commitado) |
-| **CI** | **Ainda não implementado** | Nenhum workflow de CI existe em `.github/workflows/` — há apenas `portao-de-entendimento.yml` (checa o corpo do PR) e `site.yml` (publica o site do método; nem roda neste repositório). O padrão declarado (ID18) seria PostgreSQL 16 via service container do GitHub Actions com `DATABASE_URL` definida pelo próprio workflow (container descartável), não é secret — mas nada disso existe hoje |
+| **CI** | GitHub Actions (`.github/workflows/ci.yml`) | Ubuntu + PostgreSQL 16 (service container `postgres:16`). `DATABASE_URL` e `TEST_DATABASE_URL` definidas pelo workflow apontando para o container. Roda: `npm ci`, `prisma generate`, `build` (API + Web), `prisma migrate deploy`, `test` (unit API), `test:e2e` (API), `lint` (API oxlint). Frontend roda apenas `build` + `lint` (testes via `ng test` não incluídos). |
 | **Produção** | Neon.tech (PostgreSQL gerenciado) | `DATABASE_URL` com `?pgbouncer=true` injetada via variável de ambiente do Render |
 
 > 🔒 Credenciais **nunca** aparecem no repositório — nem em código, nem em
