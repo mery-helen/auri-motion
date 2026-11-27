@@ -53,7 +53,7 @@
 | **Lint (Web)** | `angular-eslint` | 22+ | [angular-eslint/github](https://github.com/angular-eslint/angular-eslint) · [angular.dev/style-guide](https://angular.dev/style-guide) | Ferramenta oficial do ecossistema Angular executada pelo comando `ng lint` para análise estática de TypeScript e templates |
 | **Gateway de pagamento** | Mercado Pago SDK (`mercadopago`) | 3+ — ainda não instalado | [mercadopago.com.br/pix](https://www.mercadopago.com.br/developers/pt/docs/checkout-api/integration-configuration/integrate-with-pix) · [npmjs](https://www.npmjs.com/package/mercadopago) | **Ainda não instalado/implementado** (previsto para US04/US05): emissão de pagamentos Pix via Checkout Transparente (Payments API no servidor com QR Code base64, Pix Copia e Cola, link e expiração em 5 minutos) e recepção de webhooks |
 | **Job scheduler** | `@nestjs/schedule` | 12+ — ainda não instalado | [docs.nestjs.com/task-scheduling](https://docs.nestjs.com/techniques/task-scheduling) · [npmjs](https://www.npmjs.com/package/@nestjs/schedule) | **Ainda não instalado/implementado** (ID/§2.4): Cron jobs no NestJS para expiração automática de cobranças (`@Cron`) |
-| **Documentação API** | `@nestjs/swagger` | 12+ — ainda não instalado | [docs.nestjs.com/openapi](https://docs.nestjs.com/openapi/introduction) · [npmjs](https://www.npmjs.com/package/@nestjs/swagger) | **Ainda não instalado/implementado** (ID14): geraria e serviria o contrato OpenAPI/Swagger interativo a partir do código em `/docs` |
+| **Documentação API** | `@nestjs/swagger` | 12+ | [docs.nestjs.com/openapi](https://docs.nestjs.com/openapi/introduction) · [npmjs](https://www.npmjs.com/package/@nestjs/swagger) | Gera e serve o contrato OpenAPI/Swagger interativo a partir do código em `/docs`, com `addBearerAuth()` (via `buildSwaggerConfig()` em `swagger.config.ts`) e `@ApiBearerAuth()` nos endpoints protegidos (ID14, CA16) |
 | **Config e variáveis** | `@nestjs/config` | 12+ | [docs.nestjs.com/configuration](https://docs.nestjs.com/techniques/configuration) · [npmjs](https://www.npmjs.com/package/@nestjs/config) | Carrega variáveis de ambiente via `ConfigModule` — **parcial**: carrega, mas não valida (`app.module.ts` usa `ConfigModule.forRoot({ isGlobal: true })` sem `validationSchema`; ver ID17) |
 | **Validação de env** | Joi (`joi`) | 18+ — ainda não instalado | [joi.dev/api](https://joi.dev/api/) · [npmjs](https://www.npmjs.com/package/joi) | **Ainda não instalado/implementado** (ID17): schema de validação das variáveis de ambiente na inicialização do `ConfigModule` |
 | **Validação de entrada** | `class-validator` | 0.15+ | [github.com/class-validator](https://github.com/typestack/class-validator) · [npmjs](https://www.npmjs.com/package/class-validator) | Decoradores de validação nos DTOs (`@IsEmail`, `@IsNotEmpty`, …) |
@@ -63,7 +63,7 @@
 | **Estratégia JWT** | `passport-jwt` | 4+ | [passportjs.org/passport-jwt](http://www.passportjs.org/packages/passport-jwt/) · [npmjs](https://www.npmjs.com/package/passport-jwt) | Extrai e valida o token JWT do cabeçalho HTTP `Authorization: Bearer` |
 | **Hash de senha** | `bcrypt` | 6+ | [github.com/node.bcrypt.js](https://github.com/kelektiv/node.bcrypt.js) · [npmjs](https://www.npmjs.com/package/bcrypt) | Hash seguro de senhas com salt rounds antes de persistir no banco |
 
-> ⚠️ **Linhas marcadas "ainda não instalado"** (Mercado Pago SDK, `@nestjs/schedule`, `@nestjs/swagger`, Joi): as dependências não estão em `apps/api/package.json` e não há código que as use. As linhas e os IDs correspondentes são mantidos de propósito — declaram o padrão pretendido, não o estado do repositório.
+> ⚠️ **Linhas marcadas "ainda não instalado"** (Mercado Pago SDK, `@nestjs/schedule`, Joi): as dependências não estão em `apps/api/package.json` e não há código que as use. As linhas e os IDs correspondentes são mantidos de propósito — declaram o padrão pretendido, não o estado do repositório.
 
 ### 🧩 2.1. Padrões de código — Angular 22
 
@@ -86,18 +86,16 @@ Declaradas aqui para uso como critério fixo pelos revisores (IDs 6–10, 14, 17
 | **ID8** | Operações relacionais executadas exclusivamente via **Prisma ORM** (`PrismaService` injetado nos services). Queries SQL brutas proibidas em código de produção. |
 | **ID9** | Autenticação via **JWT** (`@nestjs/jwt` + `@nestjs/passport` + `passport-jwt`). Rotas protegidas com `JwtAuthGuard` e injeção do usuário logado via `@CurrentUser()`. Payload do token contém `{ sub, role }`, onde `role` é o enum `Role` fixado pelo servidor no cadastro (CA13, US02) e persistido em `User`. Motivo da mudança: o `RolesGuard` (CA14) precisa da role no token para autorizar endpoints por papel sem consulta extra ao banco. Consequência: alterações de papel só têm efeito quando o token expira/é renovado. O isolamento dos dados continua garantido pelo filtro de `userId` em todas as consultas. |
 | **ID10** | **Interceptor global** de resposta: envelope `{ data, meta }` para sucesso. **Exception Filter global** para erros: envelope `{ error: { code, message } }` — nenhum stack trace vaza em produção. **Ainda não implementado**: não existe `ResponseInterceptor` nem `GlobalExceptionFilter` em `apps/api/src/common/` (o diretório contém apenas `decorators/` e `guards/`); `main.ts` registra somente o `ValidationPipe` global, e erros seguem o filtro padrão do NestJS |
-| **ID14** | Swagger gerado do código via `@nestjs/swagger`, servido em `/docs`. O arquivo `swagger.json` **não é commitado** — a fonte é o endpoint vivo. Frontend deriva contratos do Swagger. **Ainda não implementado**: `@nestjs/swagger` não está instalado e não há setup no `main.ts`; `/docs` não existe |
+| **ID14** | Swagger gerado do código via `@nestjs/swagger`, servido em `/docs`. O arquivo `swagger.json` **não é commitado** — a fonte é o endpoint vivo. Frontend deriva contratos do Swagger. **Implementado**: `buildSwaggerConfig()` em `apps/api/src/swagger.config.ts` configura `addBearerAuth()`, montado em `/docs` no `main.ts`, e os endpoints protegidos usam `@ApiBearerAuth()` |
 | **ID17** | Credenciais e variáveis sensíveis (`DATABASE_URL`, `JWT_SECRET`, `MP_ACCESS_TOKEN`, etc.) **jamais aparecem no repositório**. Carregadas via `ConfigModule` com `validationSchema` (Joi) e injetadas como variáveis de ambiente na plataforma de hospedagem. **Parcial — ainda não implementado o `validationSchema` (Joi)**: `app.module.ts` usa `ConfigModule.forRoot({ isGlobal: true })` sem `validationSchema`, e `joi` não está instalado. A parte "jamais no repositório" vale: `.env` está no `.gitignore` |
 | **ID18** | Pipeline de CI via **GitHub Actions**: roda Vitest + oxlint na API e Vitest + ng lint na Web no push e no PR antes do merge na `main`. Merge bloqueado se a suite falhar. **Ainda não implementado**: `.github/workflows/` contém apenas `portao-de-entendimento.yml` e `site.yml` — nenhum workflow roda testes ou lint |
 | **ID19** | API hospedada no **Render** (container Docker). Frontend Angular hospedado na **Vercel**. Banco PostgreSQL em produção: **Neon.tech** com Connection Pooling do Prisma (`?pgbouncer=true` na `DATABASE_URL` de produção). **Não verificável pelo repositório**: não há Dockerfile, `render.yaml` ou `vercel.json` — é padrão declarado para produção, não estado verificado |
 | **ID20** | Fluxo de pagamento via **Mercado Pago SDK** em sandbox: emissão de Pix via Checkout Transparente (Payments API: `payment.create` com `payment_method_id: 'pix'`) criada exclusivamente no servidor (nunca no frontend), com `date_of_expiration` de 5 minutos. O gateway retorna QR Code dinâmico (`qr_code_base64`), Pix Copia e Cola (`qr_code`), link (`ticket_url`) e o identificador `mpPaymentId`. A cobrança é persistida em `Billing` com status `PENDING`, `expiresAt` (5 minutos) e `mpPaymentId`. **Ainda não implementado**: `mercadopago` não está instalado e não existe `modules/billing/` — US04 pendente |
 | **ID21** | Webhook de confirmação recebido no endpoint `POST /webhooks/mercadopago` (notificação de pagamento com `data.id` correspondente ao `mpPaymentId`). **Validação de assinatura** via header `x-signature` antes de qualquer alteração de estado. Consulta ao status da transação via SDK (`approved`), criação do registro em `Payment` e atualização da cobrança para `PAID`. Processamento idempotente: cobrança já `PAID` é ignorada silenciosamente (RN07 + RN08). **Ainda não implementado**: `mercadopago` não está instalado e não existe `modules/payments/` — US05 pendente |
 
-### 🌐 2.3. O contrato da API (ainda não implementado)
+### 🌐 2.3. O contrato da API
 
-> **Ainda não implementado.** `@nestjs/swagger` não está instalado em `apps/api/package.json`, não há setup de Swagger em `apps/api/src/main.ts` e a rota `/docs` não existe. Nenhum contrato de endpoint é servido hoje.
-
-Padrão declarado (ID14): Swagger gerado do código, servido em `/docs`. O frontend derivará os contratos do Swagger — não existem tabelas de endpoints manuais neste documento. O arquivo gerado (`swagger.json`) **não será commitado** quando a implementação existir.
+Swagger gerado do código via `@nestjs/swagger` e servido em `/docs` (configuração centralizada em `buildSwaggerConfig()` em `apps/api/src/swagger.config.ts` com `addBearerAuth()`). Endpoints protegidos declaram `@ApiBearerAuth()`, enquanto rotas `@Public()` não exigem Bearer. O arquivo `swagger.json` **não é commitado** — a fonte do contrato para o frontend é o endpoint vivo (`/docs` / `/docs-json`).
 
 ### ⏰ 2.4. Expiração de cobranças (ainda não implementado)
 
@@ -128,7 +126,7 @@ Padrão declarado: Job agendado com `@nestjs/schedule` (`@Cron` a cada 1 minuto)
 ├── docs/                       # prd.md, user-flows.md, design-tokens.md, este arquivo, checklist.md e guias
 ├── specs/                      # uma pasta por história implementada (índice README.md)
 └── apps/
-    ├── api/                    # NestJS 12 — backend, Prisma, JWT (Swagger e webhooks ainda não implementados)
+    ├── api/                    # NestJS 12 — backend, Prisma, JWT, Swagger em /docs (webhooks ainda não implementados)
     │   ├── .env                # fora do Git (credenciais locais)
     │   ├── .env.example        # modelo de variáveis de ambiente
     │   ├── .oxlintrc.json      # linter type-aware da API
@@ -184,7 +182,7 @@ apps/web/src/
 
 ```text
 apps/api/src/
-├── main.ts                    # bootstrap: ValidationPipe global (Swagger e Exception Filter global ainda não implementados)
+├── main.ts                    # bootstrap: ValidationPipe global e Swagger em /docs (Exception Filter global ainda não implementado)
 ├── app.module.ts              # ConfigModule.forRoot({ isGlobal: true }) — sem validationSchema (Joi)
 ├── prisma/                    # PrismaService (singleton)
 ├── config/                    # ainda não existe — a validação de env (Joi) não foi implementada; ConfigModule vive no app.module.ts

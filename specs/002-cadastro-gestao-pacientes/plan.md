@@ -63,12 +63,12 @@
   - Teste primeiro: e2e — inativar → paciente some da listagem (CA6), registro permanece no banco (sem delete); reativar → volta à listagem; inativar/reativar paciente de outro → 404. Falham antes (endpoints não existem).
   - Arquivos previstos: `patients.controller.ts`, `patients.service.ts`, specs
 
-- [ ] **Tarefa 9 — Frontend: telas de pacientes (lista + busca + empty state, cadastro/edição, perfil, inativar/reativar, erro de rede)**
+- [x] **Tarefa 9 — Frontend: telas de pacientes (lista + busca + empty state, cadastro/edição, perfil, inativar/reativar, erro de rede)**
   - Cobre: CA1, CA2, CA3, CA4, CA5, CA6 (web), CA7, CA9, CA10, CA11 (web), CA19 (verificação)
   - Teste primeiro: specs dos componentes — lista exibe só os do dono e busca por nome (mock HTTP); empty state sugere o primeiro cadastro; formulário com campos inválidos/nome vazio exibe erros e não submete; erro de rede/timeout exibe mensagem de conectividade com campos preenchidos; inativar remove da lista; 401 cai no interceptor (teste do interceptor existente permanece verde; token lido de `response.data`). Falham antes (feature não existe).
   - Arquivos previstos: `apps/web/src/app/features/patients/**`, `app.routes.ts` (rota `/patients` real, remover TODO #2), `patients-stub` removido, specs
 
-- [ ] **Tarefa 10 — Swagger Bearer + suíte negativa consolidada**
+- [x] **Tarefa 10 — Swagger Bearer + suíte negativa consolidada**
   - Cobre: CA16, CA17, CA18
   - Teste primeiro: verificação de `/docs` (config `addBearerAuth` presente no documento gerado); suíte negativa — sem token = 401, papel errado = 403, paciente de outro = 404, token expirado/ausente/adulterado = 401, e-mail inexistente × senha errada com a mesma mensagem genérica (garantido/estendido para expirado e adulterado). Testes novos falham antes; os antigos servem de rede de segurança.
   - Arquivos previstos: `apps/api/src/main.ts`, specs e2e `apps/api/test/` e/ou specs de pacientes, ajuste de `docs/architecture.md` se necessário
