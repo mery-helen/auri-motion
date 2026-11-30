@@ -119,10 +119,12 @@ export class PatientsService {
   }
 
   async inactivate(userId: string, patientId: string): Promise<PatientResponseDto> {
+    // TODO #3 / #4: RN09 (bloqueio por atendimentos/cobranças vinculados) só passa a valer quando US03 (#3) e US04 (#4) existirem
     return this.setActiveStatus(userId, patientId, false);
   }
 
   async reactivate(userId: string, patientId: string): Promise<PatientResponseDto> {
+    // TODO #3 / #4: RN09 (bloqueio por atendimentos/cobranças vinculados) só passa a valer quando US03 (#3) e US04 (#4) existirem
     return this.setActiveStatus(userId, patientId, true);
   }
 

@@ -164,7 +164,7 @@ apps/web/src/
 │   ├── shared/                # Componentes e pipes reutilizáveis sem domínio — ainda não existe
 │   └── features/
 │       ├── auth/              # US01 — login e cadastro (AuthService mora aqui, em features/auth/auth.service.ts — não no core/)
-│       ├── patients/          # US02 — ainda não implementado (apenas o stub patients-stub, com // TODO #2)
+│       ├── patients/          # US02 — Cadastro e Gestão de Pacientes (patient-form, patient-profile, patients-list, patients.service)
 │       ├── appointments/      # US03 — ainda não implementado
 │       └── billing/           # US04 + US05 — ainda não implementado
 └── styles.css                 # entrada do Tailwind CSS 4 (@import "tailwindcss" + @theme)
@@ -186,23 +186,23 @@ apps/web/src/
 
 ## 🏗️ 5. Arquitetura Backend (`apps/api`)
 
-> Organização interna por **módulo de domínio** (espelha as features do frontend). Apenas `modules/auth/` existe hoje — os demais módulos nascem com suas histórias (US02–US05) e estão indicados como ainda não implementados.
+> Organização interna por **módulo de domínio** (espelha as features do frontend). `modules/auth/` e `modules/patients/` existem — os demais módulos nascem com suas histórias (US03–US05) e estão indicados como ainda não implementados.
 
 ```text
 apps/api/src/
-├── main.ts                    # bootstrap: ValidationPipe global e Swagger em /docs (Exception Filter global ainda não implementado)
+├── main.ts                    # bootstrap: ValidationPipe global, Swagger em /docs, Exception Filter global (AllExceptionsFilter)
 ├── app.module.ts              # ConfigModule.forRoot({ isGlobal: true }) — sem validationSchema (Joi)
 ├── prisma/                    # PrismaService (singleton)
 ├── config/                    # ainda não existe — a validação de env (Joi) não foi implementada; ConfigModule vive no app.module.ts
 ├── common/
 │   ├── decorators/            # @CurrentUser()
-│   ├── guards/                # JwtAuthGuard
-│   ├── filters/               # ainda não existe — GlobalExceptionFilter (ID10)
-│   ├── interceptors/          # ainda não existe — ResponseInterceptor (ID10)
-│   └── pipes/                 # ainda não existe — o ValidationPipe é registrado no main.ts, não em common/pipes/
+│   ├── guards/                # JwtAuthGuard, RolesGuard
+│   ├── filters/               # AllExceptionsFilter (ID10)
+│   ├── interceptors/          # TransformInterceptor (ID10)
+│   └── pipes/                 # ValidationPipe registrado via APP_PIPE no app.module.ts
 └── modules/
     ├── auth/                  # US01 — registro, login, JWT (implementado)
-    ├── patients/              # US02 — ainda não implementado
+    ├── patients/              # US02 — Cadastro e Gestão de Pacientes (implementado)
     ├── appointments/          # US03 — ainda não implementado
     ├── billing/               # US04 — ainda não implementado
     ├── payments/              # US05 — ainda não implementado
@@ -334,6 +334,7 @@ erDiagram
 | Domínio | Módulo (pasta) | Guard | Dados (repository) | US |
 | :------ | :------------- | :---- | :----------------- | :-- |
 | Autenticação | `apps/api/src/modules/auth/` · `apps/web/src/app/features/auth/` e `apps/web/src/app/core/` (guards, `JwtInterceptor`, `TokenStore`) | `JwtAuthGuard` (API) · `AuthGuard` / `GuestGuard` (web) | `PrismaService` (model `User`) | US01 |
+| Pacientes | `apps/api/src/modules/patients/` · `apps/web/src/app/features/patients/` | `JwtAuthGuard` (API) · `AuthGuard` (web) | `PrismaService` (model `Patient`) | US02 |
 
 ---
 
