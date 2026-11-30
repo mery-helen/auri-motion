@@ -5,6 +5,14 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from '../../../generated/prisma/client.js';
+
+vi.mock('bcrypt', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('bcrypt')>();
+  return {
+    ...actual,
+    compare: vi.fn(actual.compare),
+  };
+});
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -90,15 +98,35 @@ describe('AuthService.register', () => {
       id: 'user-1',
       name: validPayload.name,
       email: validPayload.email,
+      role: 'CUSTOMER',
       createdAt,
     });
     expect(result).not.toHaveProperty('passwordHash');
 
     const { data } = prisma.user.create.mock.calls[0][0] as {
-      data: { passwordHash: string };
+      data: { passwordHash: string; role: string };
     };
     expect(data.passwordHash).not.toBe(validPayload.password);
+    expect(data.role).toBe('CUSTOMER');
     await expect(bcrypt.compare(validPayload.password, data.passwordHash)).resolves.toBe(true);
+  });
+
+  it('ignores any role sent by the client and persists CUSTOMER', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        id: 'user-1',
+        ...data,
+        createdAt,
+      }),
+    );
+
+    await service.register({ ...validPayload, role: 'ADMIN' } as any);
+
+    const { data } = prisma.user.create.mock.calls[0][0] as {
+      data: { role: string };
+    };
+    expect(data.role).toBe('CUSTOMER');
   });
 
   it('rejects a registration with an e-mail already in use', async () => {
@@ -167,6 +195,7 @@ describe('AuthService.login', () => {
       name: 'Ana Fisioterapeuta',
       email: validPayload.email,
       passwordHash,
+      role: 'CUSTOMER',
       createdAt,
     });
     jwtService.signAsync.mockResolvedValue('signed-token');
@@ -175,7 +204,7 @@ describe('AuthService.login', () => {
 
     expect(result).toEqual({ accessToken: 'signed-token', expiresIn: 3600 });
     expect(jwtService.signAsync).toHaveBeenCalledWith(
-      { sub: 'user-1' },
+      { sub: 'user-1', role: 'CUSTOMER' },
       { expiresIn: 3600 },
     );
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
@@ -211,6 +240,21 @@ describe('AuthService.login', () => {
       (unknownEmailError as UnauthorizedException).message,
     );
     expect(jwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('compares against a dummy hash when the e-mail does not exist', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    const compareSpy = vi.mocked(bcrypt.compare);
+    compareSpy.mockClear();
+
+    await expect(
+      service.login({ email: 'missing@example.com', password: 'Senha@123' }),
+    ).rejects.toThrow(new UnauthorizedException('Credenciais inválidas'));
+
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    const [passwordArg, hashArg] = compareSpy.mock.calls[0] as [string, string];
+    expect(passwordArg).toBe('Senha@123');
+    expect(hashArg).toMatch(/^\$2[aby]\$\d{2}\$/);
   });
 });
 

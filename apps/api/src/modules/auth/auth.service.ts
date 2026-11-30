@@ -1,6 +1,6 @@
 import { ConflictException, UnauthorizedException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma, Role } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -12,10 +12,13 @@ export type RegisteredUser = {
   id: string;
   name: string;
   email: string;
+  role: Role;
   createdAt: Date;
 };
 
 const SALT_ROUNDS = 10;
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$K7eTzF6wE7yO7YfB9x3u9e0pR4cJ8jM1nQ2sV3wX4yZ5aB6cD7eF.';
 
 @Injectable()
 export class AuthService {
@@ -42,6 +45,7 @@ export class AuthService {
           name: dto.name,
           email: dto.email,
           passwordHash,
+          role: 'CUSTOMER',
         },
       });
 
@@ -49,6 +53,7 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
+        role: user.role,
         createdAt: user.createdAt,
       };
     } catch (error) {
@@ -68,7 +73,10 @@ export class AuthService {
       where: { email: dto.email },
     });
 
-    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+    const passwordHash = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
+    const passwordMatches = await bcrypt.compare(dto.password, passwordHash);
+
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
@@ -76,7 +84,7 @@ export class AuthService {
       this.configService.getOrThrow('JWT_EXPIRES_IN'),
     );
     const accessToken = await this.jwtService.signAsync(
-      { sub: user.id },
+      { sub: user.id, role: user.role },
       {
         expiresIn,
       },

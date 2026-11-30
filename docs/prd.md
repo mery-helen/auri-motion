@@ -60,7 +60,7 @@
 
 ---
 
-### US02 — Cadastro e Gestão de Pacientes com Comorbidades · `Must Have` · `M` · Status: `🟡 Ready`
+### US02 — Cadastro e Gestão de Pacientes com Comorbidades · `Must Have` · `M` · Status: `🟢 Live`
 
 **Como** fisioterapeuta autenticado,  
 **eu quero** cadastrar, listar, visualizar e atualizar pacientes com seus dados pessoais, queixa principal, histórico clínico e comorbidades, **para que** eu mantenha um registro clínico centralizado e organizado de cada pessoa sob meus cuidados.

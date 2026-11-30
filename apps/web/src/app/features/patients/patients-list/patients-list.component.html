@@ -1,0 +1,87 @@
+<main class="min-h-screen bg-[#F8FAFC] px-4 py-8">
+  <div class="mx-auto w-full max-w-4xl bg-white rounded-xl shadow-sm border border-slate-200 p-6 sm:p-8">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-[#0F2922]">Pacientes</h1>
+        <p class="text-sm text-[#52605C] mt-1">Gerencie sua carteira de pacientes</p>
+      </div>
+      <a
+        routerLink="/patients/new"
+        data-testid="new-patient-link"
+        class="inline-flex items-center justify-center px-4 py-2 rounded-lg font-medium text-sm text-white bg-[#2E9C7C] hover:bg-[#247D63]"
+      >
+        Novo paciente
+      </a>
+    </div>
+
+    @if (connectivityError()) {
+      <div data-testid="connectivity-error" role="alert" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-[#DC2626]">
+        {{ connectivityError() }}
+      </div>
+    }
+
+    @if (actionError()) {
+      <div data-testid="action-error" role="alert" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-[#DC2626]">
+        {{ actionError() }}
+      </div>
+    }
+
+    <form class="mb-6 flex gap-2" (ngSubmit)="onSearch()" novalidate>
+      <label class="sr-only" for="search">Buscar por nome</label>
+      <input
+        id="search"
+        type="text"
+        [formControl]="searchControl"
+        placeholder="Buscar por nome"
+        data-testid="search-input"
+        class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm text-[#0F2922] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1F4B3E]"
+      />
+      <button type="submit" data-testid="search-button" class="px-4 py-2 rounded-lg text-sm font-medium text-[#0F2922] border border-slate-300 hover:bg-slate-50">
+        Buscar
+      </button>
+    </form>
+
+    <div class="mb-4">
+      <label class="inline-flex items-center gap-2 text-sm text-[#0F2922]">
+        <input type="checkbox" data-testid="show-inactive-toggle" [checked]="showInactive()" (change)="onToggleInactive()" />
+        Mostrar inativos
+      </label>
+    </div>
+
+    @if (isLoading()) {
+      <p class="text-sm text-[#52605C]">Carregando pacientes...</p>
+    } @else if (patients().length === 0) {
+      <div data-testid="empty-state" class="text-center py-10 border border-dashed border-slate-300 rounded-lg">
+        <p class="text-[#0F2922] font-medium">Nenhum paciente encontrado</p>
+        <p class="text-sm text-[#52605C] mt-1">Cadastre seu primeiro paciente para começar.</p>
+        <a
+          routerLink="/patients/new"
+          data-testid="empty-register-link"
+          class="inline-flex mt-4 px-4 py-2 rounded-lg font-medium text-sm text-white bg-[#2E9C7C] hover:bg-[#247D63]"
+        >
+          Cadastrar primeiro paciente
+        </a>
+      </div>
+    } @else {
+      <ul class="space-y-3" data-testid="patients-list">
+        @for (patient of patients(); track patient.id) {
+          <li class="border border-slate-200 rounded-lg p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="font-medium text-[#0F2922]" data-testid="patient-name">{{ patient.name }}</p>
+              <p class="text-sm text-[#52605C]">{{ patient.phone }}</p>
+            </div>
+            <div class="flex gap-2">
+              <a [routerLink]="['/patients', patient.id]" class="px-3 py-1.5 rounded-lg text-sm border border-slate-300 text-[#0F2922] hover:bg-slate-50">Perfil</a>
+              <a [routerLink]="['/patients', patient.id, 'edit']" class="px-3 py-1.5 rounded-lg text-sm border border-slate-300 text-[#0F2922] hover:bg-slate-50">Editar</a>
+              @if (showInactive()) {
+                <button type="button" (click)="onReactivate(patient)" class="px-3 py-1.5 rounded-lg text-sm border border-[#2E9C7C] text-[#2E9C7C] hover:bg-[#F0FAF7]" data-testid="reactivate-button">Reativar</button>
+              } @else {
+                <button type="button" (click)="onInactivate(patient)" class="px-3 py-1.5 rounded-lg text-sm border border-red-200 text-[#DC2626] hover:bg-red-50" data-testid="inactivate-button">Inativar</button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</main>
